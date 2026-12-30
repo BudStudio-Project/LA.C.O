@@ -2678,7 +2678,7 @@ function terapkan(w){if(!w||!w.s)return;const s=JSON.parse(w.s),kini=Date.now();
   semuaPart().forEach((g,n)=>{const v=P[n];if(!v)return;const [free,gone,hp,cond,kotor,goal]=v.split(',').map(Number),u=g.userData;
     u.hp=hp;u.cond=cond;if(kotor&&!u.kotor)kotorkan(g);
     if(doors.includes(g)&&!u.free){if(u.hg===undefined)u.hg=u.goal;
-      if(!(grab&&grab.hinge===g)&&!(kini<u.kunci)){u.goal=u.hg=goal}}
+      if(!(grab&&grab.hinge===g)&&!(kini<u.kunci)&&!(Math.abs(u.goal-u.hg)>.02)){u.goal=u.hg=goal}}
     if(gone){if(!u.gone)shatter(g);return}
     if(u.cat==='kaca'&&hp<u.max)g.traverse(o=>{if(o.material===glassMat)o.material=crackMat});
     if(free&&!u.free){A.detach(g,V(0,0,0));boom(.3,600,.5)}});
@@ -2768,8 +2768,22 @@ window.LACHOP={T,scene,me,setBiz,bukaMenu,yaw:()=>yaw,net:NET,alat,mode:()=>mode
 #coop #cMsg{color:#ff8a95;font-weight:700;min-height:1.3em}
 #coop .putarObeng{display:block;margin:20px auto;width:120px;height:120px;animation:obeng 1s linear infinite}
 @keyframes obeng{to{transform:rotate(360deg)}}
+#bChat{pointer-events:auto;margin-left:8px}
+#chat{position:fixed;left:8px;right:8px;top:8px;margin:0 auto;max-width:380px;z-index:57;display:flex;flex-direction:column;gap:8px;padding:10px;box-sizing:border-box;background:#180a2cf5;border:1px solid #8a4dff;border-radius:12px;color:#fff;font-family:system-ui,sans-serif}
+#chat[hidden],#chatPop[hidden],#bChat[hidden]{display:none!important}
+#chatIsi{height:min(32vh,240px);overflow-y:auto;touch-action:pan-y;font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+#chatIsi p{margin:0 0 6px}#chat b,#chatPop b{color:#ffc23c}
+#chat form{display:flex;gap:6px;margin:0}
+#chat input{flex:1;min-width:0;padding:10px;font-size:16px;color:#fff;background:#2b1650;border:1px solid #8a4dff;border-radius:8px;-webkit-user-select:text;user-select:text}
+#chat button{padding:10px 14px;border:0;border-radius:8px;background:#ffc23c;color:#180a2c;font-weight:700}
+#chatPop{position:fixed;left:50%;transform:translateX(-50%);top:30%;max-width:80%;z-index:47;padding:8px 14px;border-radius:10px;background:#180a2ce6;color:#fff;font:14px system-ui,sans-serif;pointer-events:none;overflow-wrap:anywhere}
 #menu #mCoop::after{content:"Main bareng teman, pakai kode room"}
 </style>
+<div id="chat" hidden>
+  <div id="chatIsi" role="log"></div>
+  <form id="chatForm"><input id="chatTeks" maxlength="120" placeholder="Tulis pesan..." autocomplete="off" enterkeyhint="send"><button>Kirim</button><button type="button" id="chatTutup" aria-label="Tutup chat">✕</button></form>
+</div>
+<div id="chatPop" role="status" hidden></div>
 <div id="coop" hidden><div class="box">
   <h2>CO-OP</h2>
   <p id="cDemo" hidden>MODE DEMO: room dan pemain lain cuma bot, buat uji coba.</p>
@@ -2883,10 +2897,11 @@ async function gabung(){const k=q('cCode').value;
   catch(e){if(s===sesi){halaman('cAwal');pesan(jelas(e))}}}
 
 /* dengarkan isi room. Kalau sinyal putus (misal pindah ke WA buat kirim kode), masuk lagi otomatis */
-function pantau(k,n,slot){kode=k;roomRef=db.ref('rooms/'+k);const saya=roomRef.child('players/'+uid);
+function pantau(k,n,slot){let r0;kode=k;roomRef=db.ref('rooms/'+k);const saya=roomRef.child('players/'+uid);
   connRef=db.ref('.info/connected');
   connRef.on('value',async s=>{if(!s.val()||!roomRef)return;await saya.onDisconnect().remove();
     const ada=await roomRef.child('host').get();if(ada.exists()&&roomRef)saya.update({name:n,slot})});
+  r0=roomRef;r0.child('chat').limitToLast(30).on('child_added',s=>{if(roomRef===r0)masukChat(s.val())});
   /* dengarkan bagian lobi saja supaya data dunia tidak ikut memicu */
   const r=roomRef,isi={players:{}},ada={};
   const segar=()=>{if(roomRef!==r||!ada.name||!ada.max||!ada.host||!ada.players)return;room=isi;tampil();if(isi.started&&!main)mulai();if(main)gambarPemain()};
@@ -2904,7 +2919,7 @@ function tampil(){if(main)return;halaman('cLobby');const p=daftar(),host=room.ho
   q('cPlay').hidden=!host;q('cPlay').disabled=!cukup}
 
 function mulai(){const G=window.LACHOP;if(!G){pesan('Mesin 3D belum siap. Cek internet lalu muat ulang.');return}
-  ({T,scene,me,setBiz,bukaMenu,yaw:arah}=G);main=true;q('coop').hidden=true;q('menu').hidden=true;if(demo)setBiz(false);else G.net.mulai(roomRef,uid,room.host===uid);document.body.classList.add('coop');
+  ({T,scene,me,setBiz,bukaMenu,yaw:arah}=G);main=true;bChat.hidden=false;q('coop').hidden=true;q('menu').hidden=true;if(demo)setBiz(false);else G.net.mulai(roomRef,uid,room.host===uid);document.body.classList.add('coop');
   q('info').textContent=demo?'Mode Demo: pemain lain cuma bot.':'Co-op: main bareng, satu bengkel, satu saldo.';let lama='';
   kirim=setInterval(()=>{const d={x:+me.x.toFixed(2),z:+me.z.toFixed(2),yaw:+arah().toFixed(2),alat:window.LACHOP.mode()},t=JSON.stringify(d);
     if(t!==lama&&roomRef){lama=t;roomRef.child('players/'+uid).update(d)}},100);
@@ -2949,11 +2964,32 @@ function gerak(){if(!main)return;requestAnimationFrame(gerak);
     const w=Math.sin(a.fase)*.6*a.ayun,s=a.g.userData.sendi;s.legL.rotation.x=w;s.legR.rotation.x=-w;s.armL.rotation.x=-w;s.armR.rotation.x=w}}
 
 function keluar(hapus){sesi++;clearInterval(kirim);clearInterval(jalanBot);
-  if(roomRef){const r=roomRef,saya=r.child('players/'+uid);roomRef=null;['name','max','host','started','players'].forEach(k=>r.child(k).off());if(connRef)connRef.off();
+  if(roomRef){const r=roomRef,saya=r.child('players/'+uid);roomRef=null;['name','max','host','started','players'].forEach(k=>r.child(k).off());r.child('chat').off();if(connRef)connRef.off();
     if(hapus){saya.onDisconnect().cancel();if(room&&room.host===uid)r.remove();else saya.remove()}}
   if(main){for(const id in avatar)scene.remove(avatar[id].g);avatar={};main=false;document.body.classList.remove('coop');window.LACHOP.net.stop();bukaMenu()}
-  room=null;kode=''}
+  resetChat();room=null;kode=''}
 function buka(){q('coop').hidden=false;halaman('cAwal')}
+
+/* ---------- chat ---------- */
+const bChat=document.createElement('button');bChat.id='bChat';bChat.hidden=true;bChat.textContent='Chat';q('toMenu').after(bChat);
+let belum=0,popT=0;
+function hitungChat(){bChat.textContent=belum?'Chat ('+belum+')':'Chat'}
+function tulisChat(el,nm,teks){const b=document.createElement('b');b.textContent=nm+': ';const s=document.createElement('span');s.textContent=teks;el.appendChild(b);el.appendChild(s)}
+function masukChat(m){if(!m||!m.t)return;const isi=q('chatIsi'),p=document.createElement('p'),nm=String(m.n||'?').slice(0,12),teks=String(m.t).slice(0,120);
+  tulisChat(p,nm,teks);isi.appendChild(p);if(isi.children.length>50)isi.children[0].remove();isi.scrollTop=isi.scrollHeight;
+  if(m.u===uid||!q('chat').hidden)return;belum++;hitungChat();
+  if(main){const pop=q('chatPop');pop.textContent='';tulisChat(pop,nm,teks);pop.hidden=false;clearTimeout(popT);popT=setTimeout(()=>pop.hidden=true,3500)}}
+function bukaChat(on){q('chat').hidden=!on;if(on){belum=0;hitungChat();q('chatPop').hidden=true;const isi=q('chatIsi');isi.scrollTop=isi.scrollHeight}else q('chatTeks').blur()}
+function resetChat(){bukaChat(false);bChat.hidden=true;belum=0;hitungChat();q('chatIsi').textContent='';q('chatTeks').value=''}
+function kirimChat(){const t=q('chatTeks').value.trim();if(!t)return;q('chatTeks').value='';
+  const x=room&&room.players[uid],m={u:uid,n:x?x.name:'?',t:t.slice(0,120)};
+  if(demo){masukChat(m);setTimeout(()=>{if(main&&demo)masukChat({u:'bot0',n:BOT[0],t:'Siap bos!'})},900);return}
+  if(roomRef)roomRef.child('chat').push(m).catch(()=>masukChat({n:'Sistem',t:'Pesan gagal terkirim.'}))}
+bChat.onclick=()=>bukaChat(q('chat').hidden);
+q('chatTutup').onclick=()=>bukaChat(false);
+q('chatForm').onsubmit=e=>{e.preventDefault();kirimChat()};
+/* ketikan chat jangan ikut menggerakkan karakter */
+q('chatTeks').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')bukaChat(false)});
 
 /* dapat uang: potret muka senyum, dan teman lihat karaktermu senyum */
 let potretEl=null,potretT=0;
